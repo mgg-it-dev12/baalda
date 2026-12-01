@@ -92,9 +92,12 @@ export function ContentWidthPreview({ measure }: { measure: EditorMeasure }) {
   // character in THAT font at THAT size.
   const editorFont = useStore((s) => s.editorFont);
   const editorFontSize = useStore((s) => s.editorFontSize);
+  const fontKey = useStore(
+    (s) => `${s.appFont}|${s.customFonts.app}|${s.customFonts.editor}|${s.customFontStatus.app}|${s.customFontStatus.editor}`,
+  );
   useEffect(() => {
     setScale({ ...measureFont(), gutterPx: readGutterPx() });
-  }, [editorFont, editorFontSize]);
+  }, [editorFont, editorFontSize, fontKey]);
 
   useEffect(() => {
     const page = pageRef.current;

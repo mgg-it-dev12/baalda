@@ -15,10 +15,27 @@
     document.documentElement.dataset.theme = info.theme;
     Object.keys(info.tokens || {}).forEach(function (key) { document.documentElement.style.setProperty(key, info.tokens[key]); });
   }
+  // The app font's faces, posted by the host. Registered under the
+  // family names `--app-font-body` uses; the page opts in with that variable.
+  var appFontFaces = [];
+  function fonts(result) {
+    if (!result || !Array.isArray(result.faces) || typeof FontFace !== "function" || !document.fonts) return;
+    var next = [];
+    result.faces.forEach(function (f) {
+      if (!f || typeof f.family !== "string" || !(f.data instanceof ArrayBuffer)) return;
+      try {
+        var face = new FontFace(f.family, f.data, { weight: String(f.weight || "400"), style: String(f.style || "normal") });
+        document.fonts.add(face); next.push(face); face.load().catch(function () {});
+      } catch (error) { /* a face the engine refuses is skipped */ }
+    });
+    appFontFaces.forEach(function (face) { document.fonts.delete(face); });
+    appFontFaces = next;
+  }
   window.addEventListener("message", function (event) {
     if (event.source !== parent || !event.data || event.data.channel !== channel) return;
     var message = event.data;
     if (message.event === "theme") { theme(message.result); return; }
+    if (message.event === "fonts") { fonts(message.result); return; }
     if (message.event === "beforeReload") {
       clearTimeout(scrollTimer);
       call("state.set", { key: "__scroll", value: [scrollX, scrollY] }).then(function () {

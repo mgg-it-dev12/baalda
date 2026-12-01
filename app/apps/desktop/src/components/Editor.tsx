@@ -466,6 +466,11 @@ export function Editor() {
   const editorMeasure = useStore((s) => s.editorMeasure);
   const editorFontSize = useStore((s) => s.editorFontSize);
   const editorFont = useStore((s) => s.editorFont);
+  // The app font and typed font names change note glyphs too
+  // (note stacks fall back to --font-body for Hangul).
+  const fontKey = useStore(
+    (s) => `${s.appFont}|${s.customFonts.app}|${s.customFonts.editor}|${s.customFontStatus.app}|${s.customFontStatus.editor}`,
+  );
   const previewHostRef = useRef<HTMLDivElement | null>(null);
 
   // Text size, note font and content width change every line's height through
@@ -480,7 +485,7 @@ export function Editor() {
       if (viewRef.current === view) view.requestMeasure();
     });
     return () => cancelAnimationFrame(frame);
-  }, [editorFontSize, editorFont, editorMeasure, lineNumbers]);
+  }, [editorFontSize, editorFont, fontKey, editorMeasure, lineNumbers]);
   useEffect(() => {
     let live = true;
     void document.fonts?.ready.then(() => {

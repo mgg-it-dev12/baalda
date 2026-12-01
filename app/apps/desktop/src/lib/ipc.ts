@@ -963,6 +963,14 @@ export const materializeNotesBatch = (
 // body IS the file, so there is no frame. All paths are validated inside the
 // vault by Rust.
 
+/**
+ * The bytes of a font installed on this computer, found by family
+ * name in the OS font folders (installed_fonts.rs). Rejects with
+ * `font_not_found` when no family has that name (or no bold face for 700).
+ */
+export const readInstalledFont = (name: string, weight: number) =>
+  invoke<ArrayBuffer>("read_installed_font", { name, weight });
+
 export const readBinaryFile = (relPath: string, expectedEpoch?: VaultEpoch) =>
   invoke<ArrayBuffer>("read_binary_file", {
     relPath,

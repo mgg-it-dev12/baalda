@@ -9,6 +9,10 @@ import {
   STATUS_MOMENTS,
   EDITOR_FONTS,
   type EditorFont,
+  APP_FONTS,
+  type AppFont,
+  type FontScope,
+  CUSTOM_FONT_NAME_MAX,
   type ActivityStatus,
   writeServerChoice,
 } from "../lib/prefs";
@@ -576,8 +580,44 @@ function StatusTab() {
   );
 }
 
+/** The name field shown under a font menu set to "Installed font…". */
+function CustomFontField({ scope, label }: { scope: FontScope; label: string }) {
+  const saved = useStore((s) => s.customFonts[scope]);
+  const status = useStore((s) => s.customFontStatus[scope]);
+  // A local draft, so spaces typed mid-name survive the sanitizer's trim.
+  const [draft, setDraft] = useState(saved);
+  return (
+    <div className="menu-row">
+      <span className="menu-row-label">
+        {label}
+        <span className="field-hint" role="status">
+          {status === "missing"
+            ? "Couldn't find this font on this computer, so the default is shown. Check the name in Font Book (Mac) or Fonts settings (Windows)."
+            : status === "found"
+              ? "Found on this computer."
+              : "The family name of a font installed on this computer, e.g. NanumGothic or 나눔고딕."}
+        </span>
+      </span>
+      <input
+        type="text"
+        value={draft}
+        maxLength={CUSTOM_FONT_NAME_MAX}
+        placeholder="e.g. NanumGothic"
+        spellCheck={false}
+        autoComplete="off"
+        aria-label={label}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          useStore.getState().setCustomFont(scope, e.target.value);
+        }}
+      />
+    </div>
+  );
+}
+
 function AppearanceTab() {
   const editorFont = useStore((s) => s.editorFont);
+  const appFont = useStore((s) => s.appFont);
   const homeSectionHidden = useStore((s) => s.homeSectionHidden);
   const overrides = useStore((s) => s.appearanceOverrides);
   const vaultAppearance = useStore((s) => s.vaultAppearance);
@@ -642,6 +682,20 @@ function AppearanceTab() {
     />
     <div className="menu-row">
       <span className="menu-row-label">
+        App font
+        <span className="field-hint">The typeface of menus, the sidebar and settings, on this device.</span>
+      </span>
+      <MenuSelect<AppFont>
+        value={appFont}
+        options={APP_FONTS.map((f) => ({ value: f.id, label: f.label, hint: f.hint }))}
+        onSelect={(f) => useStore.getState().setAppFont(f)}
+        ariaLabel="App font"
+        triggerClassName="role-field-trigger"
+      />
+    </div>
+    {appFont === "custom" && <CustomFontField scope="app" label="App font name" />}
+    <div className="menu-row">
+      <span className="menu-row-label">
         Note font
         <span className="field-hint">The typeface notes are written in, on this device.</span>
       </span>
@@ -653,6 +707,7 @@ function AppearanceTab() {
         triggerClassName="role-field-trigger"
       />
     </div>
+    {editorFont === "custom" && <CustomFontField scope="editor" label="Note font name" />}
     </>
   );
 }

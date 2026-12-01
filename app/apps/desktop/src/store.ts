@@ -100,6 +100,14 @@ import {
   writeEditorFont,
   applyEditorFont,
   type EditorFont,
+  readAppFont,
+  writeAppFont,
+  applyAppFont,
+  type AppFont,
+  readCustomFont,
+  writeCustomFont,
+  sanitizeFontName,
+  type FontScope,
   readLineNumbers,
   readHomeSectionHidden,
   writeHomeSectionHidden,
@@ -118,6 +126,7 @@ import {
 import type { PropertiesMode } from "./lib/editor/frontmatter";
 import { renameInFolderSorts, type FolderSorts, type TreeSort } from "./lib/tree/sort";
 import type { AccountSettingsTab, SettingsTab } from "./lib/settingsTabs";
+import { loadInstalledFont, type InstalledFontStatus } from "./lib/installedFont";
 import type { BackendStatus } from "./lib/serverFeatures";
 import { seedWelcomeContent, vaultIsEmpty, WELCOME_NOTE_PATH } from "./lib/vault/seed";
 import { planLanding } from "./lib/vault/landing";
@@ -624,6 +633,12 @@ interface AppStore {
   editorFontSize: number;
   /** Personal, device-local note font (lib/prefs.ts EDITOR_FONTS). */
   editorFont: EditorFont;
+  /** Device-local app (UI chrome) font (lib/prefs.ts APP_FONTS). */
+  appFont: AppFont;
+  /** Installed-font names typed for the "custom" choices, sanitized. */
+  customFonts: Record<FontScope, string>;
+  /** Whether each typed installed font was found on this computer. */
+  customFontStatus: Record<FontScope, InstalledFontStatus>;
   /** Show the editor's line-number gutter. Off by default. */
   lineNumbers: boolean;
   homeSectionHidden: boolean;
@@ -858,6 +873,8 @@ interface AppStore {
   setEditorMeasure: (measure: EditorMeasure) => void;
   setEditorFontSize: (px: number) => void;
   setEditorFont: (font: EditorFont) => void;
+  setAppFont: (font: AppFont) => void;
+  setCustomFont: (scope: FontScope, name: string) => void;
   setLineNumbers: (on: boolean) => void;
   /** Set (value) or clear back to "inherit" (undefined) one personal override. */
   setAppearanceOverride: <K extends AppearanceKey>(key: K, value: AppearanceSettings[K] | undefined) => void;
@@ -2170,7 +2187,9 @@ function scheduleStatusClear(until: number | null): void {
 }
 
 // The note font is device-local; publish it before the first editor paints.
-applyEditorFont(readEditorFont());
+applyEditorFont(readEditorFont(), readCustomFont("editor"));
+// The app (UI) font, device-local too.
+applyAppFont(readAppFont(), readCustomFont("app"));
 
 // W3: the first sync pass of a vault waits for a known vault-key state.
 syncManager.setVaultKeyGate?.(vaultKeysGate);
@@ -2354,6 +2373,9 @@ export const useStore = create<AppStore>((set, get) => ({
   editorMeasure: readEditorMeasure(),
   editorFontSize: readEditorFontSize(),
   editorFont: readEditorFont(),
+  appFont: readAppFont(),
+  customFonts: { app: readCustomFont("app"), editor: readCustomFont("editor") },
+  customFontStatus: { app: "idle", editor: "idle" },
   lineNumbers: readLineNumbers(),
   homeSectionHidden: readHomeSectionHidden(),
   setHomeSectionHidden: (hidden) => {
@@ -3933,8 +3955,24 @@ export const useStore = create<AppStore>((set, get) => ({
   },
   setEditorFont: (font) => {
     writeEditorFont(font);
-    applyEditorFont(font);
+    applyEditorFont(font, get().customFonts.editor);
     set({ editorFont: font });
+    if (font === "custom") refreshInstalledFont("editor", 0);
+  },
+  setAppFont: (font) => {
+    writeAppFont(font);
+    applyAppFont(font, get().customFonts.app);
+    set({ appFont: font });
+    if (font === "custom") refreshInstalledFont("app", 0);
+  },
+  setCustomFont: (scope, name) => {
+    writeCustomFont(scope, name);
+    const customFonts = { ...get().customFonts, [scope]: sanitizeFontName(name) };
+    set({ customFonts });
+    const st = get();
+    if (scope === "app") applyAppFont(st.appFont, customFonts.app);
+    else applyEditorFont(st.editorFont, customFonts.editor);
+    refreshInstalledFont(scope, INSTALLED_FONT_DEBOUNCE_MS);
   },
 
   setLineNumbers: (on) => {
@@ -5891,6 +5929,24 @@ if (import.meta.hot) {
 // The editor text size is a CSS token on :root, so it must be published once at
 // startup (after restart) as well as on every change.
 applyEditorFontSize(useStore.getState().editorFontSize);
+
+// Register a typed installed font (lib/installedFont.ts). Typing
+// is debounced so a name is looked up once it settles, not per keystroke.
+const INSTALLED_FONT_DEBOUNCE_MS = 400;
+const installedFontTimers: Partial<Record<FontScope, ReturnType<typeof setTimeout>>> = {};
+function refreshInstalledFont(scope: FontScope, delayMs: number): void {
+  clearTimeout(installedFontTimers[scope]);
+  const setStatus = (status: InstalledFontStatus) =>
+    useStore.setState((s) => ({ customFontStatus: { ...s.customFontStatus, [scope]: status } }));
+  setStatus("loading");
+  installedFontTimers[scope] = setTimeout(() => {
+    void loadInstalledFont(scope, useStore.getState().customFonts[scope]).then((status) => {
+      if (status) setStatus(status);
+    });
+  }, delayMs);
+}
+if (useStore.getState().appFont === "custom") refreshInstalledFont("app", 0);
+if (useStore.getState().editorFont === "custom") refreshInstalledFont("editor", 0);
 
 // Vault appearance: recompute the effective look whenever the open vault (or
 // its org) changes, and fetch that org's defaults once per open. A switch to a

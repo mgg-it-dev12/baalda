@@ -19,6 +19,8 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["protocol-asset", "unstable"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
+# Find user-installed fonts by family name (installed_fonts.rs).
+fontdb = "0.24"
 tauri-plugin-fs = "2"
 tauri-plugin-process = "2"
 # Native clipboard writes, dispatched to the main thread by `clipboard.rs`

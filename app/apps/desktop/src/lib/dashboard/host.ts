@@ -6,6 +6,7 @@ import { syncManager } from "../sync/docSession";
 import { useStore } from "../../store";
 import { DASHBOARD_PROTOCOL, dashboardExternalUrl, dashboardPath, type DashboardMethods } from "./bridge";
 import { queryNotes, type DashboardNote, type NoteQuery } from "./queries";
+import { dashboardFontKey, dashboardFonts } from "./fonts";
 
 function object(value: unknown): Record<string, unknown> {
   if (value == null) return {};
@@ -30,7 +31,8 @@ const stateQueues = new Map<string, Promise<unknown>>();
 
 export function dashboardTheme() {
   const css = getComputedStyle(document.documentElement);
-  const names: Record<string, string> = { "--bg": "--bg-app", "--fg": "--text-primary", "--surface": "--bg-surface", "--muted": "--text-secondary", "--accent": "--accent", "--accent-soft": "--accent-soft", "--border": "--border" };
+  // `--app-font-body`: the app font's family stack; fonts.ts posts its faces.
+  const names: Record<string, string> = { "--bg": "--bg-app", "--fg": "--text-primary", "--surface": "--bg-surface", "--muted": "--text-secondary", "--accent": "--accent", "--accent-soft": "--accent-soft", "--border": "--border", "--app-font-body": "--font-body" };
   return { theme: document.documentElement.dataset.theme ?? "light", tokens: Object.fromEntries(Object.entries(names).map(([key, token]) => [key, css.getPropertyValue(token).trim()])) };
 }
 
@@ -221,6 +223,18 @@ export function dashboardHost(epoch: number, docId: string, focusHost: () => voi
   };
 }
 
-export function pushDashboardTheme(frame: HTMLIFrameElement) {
+// Font key last posted to each frame's current document.
+const sentFonts = new WeakMap<HTMLIFrameElement, string>();
+
+/** Theme tokens on every call; the app font's faces when they changed since
+ *  the last post to this frame, or always after `reloaded` (a new document). */
+export function pushDashboardTheme(frame: HTMLIFrameElement, reloaded = false) {
   frame.contentWindow?.postMessage({ channel: DASHBOARD_PROTOCOL, event: "theme", result: dashboardTheme() }, "*");
+  const key = dashboardFontKey();
+  if (!reloaded && sentFonts.get(frame) === key) return;
+  sentFonts.set(frame, key);
+  void dashboardFonts().then((faces) => {
+    if (sentFonts.get(frame) !== key) return; // a newer choice is on its way
+    frame.contentWindow?.postMessage({ channel: DASHBOARD_PROTOCOL, event: "fonts", result: { key, faces } }, "*");
+  }).catch(() => { if (sentFonts.get(frame) === key) sentFonts.delete(frame); });
 }

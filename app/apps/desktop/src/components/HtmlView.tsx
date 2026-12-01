@@ -92,6 +92,10 @@ export function HtmlView({ path }: { path: string }) {
     }).then((fn) => { if (cancelled) fn(); else { unlisten = fn; void load(true); } });
     return () => { cancelled = true; unlisten?.(); };
   }, [path, epoch]);
+  // An installed app font can finish loading with no style change,
+  // so the font choice itself also re-posts the theme (and the faces).
+  const appFontKey = useStore((s) => `${s.appFont}|${s.customFonts?.app}|${s.customFontStatus?.app}`);
+  useEffect(() => { if (frame.current) pushDashboardTheme(frame.current); }, [appFontKey]);
   useEffect(() => {
     if (!docId || epoch == null || mode !== "preview") return;
     const bridge = createDashboardBridge({
@@ -137,7 +141,7 @@ export function HtmlView({ path }: { path: string }) {
           sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
           src={import.meta.env.MODE === "simulator" ? undefined : `${url}?lease=${encodeURIComponent(lease)}&revision=${revision}`}
           srcDoc={import.meta.env.MODE === "simulator" ? content : undefined}
-          onLoad={() => { if (frame.current) pushDashboardTheme(frame.current); }} />
+          onLoad={() => { if (frame.current) pushDashboardTheme(frame.current, true); }} />
       ) : <textarea className="html-source" value={draft} readOnly={readOnly} spellCheck={false}
         onChange={(event) => { setDraft(event.target.value); setDirty(event.target.value !== content); }}
         onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") { event.preventDefault(); void save(); } }} />}

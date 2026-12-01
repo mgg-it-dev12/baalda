@@ -5,7 +5,7 @@ import ReactDOM from "react-dom/client";
 // Open Sauce Two (body/UI, local woff2), Radio Canada Big (display headings,
 // via @fontsource), JetBrains Mono (code, via @fontsource). The note-font
 // choices (lib/prefs.ts EDITOR_FONTS): Inter, Literata, Atkinson Hyperlegible
-// and IBM Plex Mono. Unicode-range subsets load only when text needs them.
+// and IBM Plex Mono; Pretendard Variable (Korean, OFL). Unicode-range subsets load only when text needs them.
 import "./assets/fonts/fonts.css";
 import "@fontsource/radio-canada-big/400.css";
 import "@fontsource/radio-canada-big/600.css";

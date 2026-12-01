@@ -436,14 +436,90 @@ export function applyEditorFontSize(px: number): void {
  * with the app or built into the OS, so no font is ever fetched. Only the note
  * editor reads it (`--editor-font-family`); the chrome keeps the UI font.
  */
-export type EditorFont = "sauce" | "inter" | "literata" | "atkinson" | "plexmono";
+export type EditorFont =
+  | "sauce"
+  | "inter"
+  | "literata"
+  | "atkinson"
+  | "plexmono"
+  | "pretendard"
+  | "systemko"
+  | "custom";
+
+// Korean fonts. The platform UI faces, with the two that carry
+// Hangul named outright: Apple SD Gothic Neo (macOS), Malgun Gothic (Windows).
+const SYSTEM_KO_STACK =
+  '-apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕", "Segoe UI", sans-serif';
+const PRETENDARD_FAMILY = '"Pretendard Variable"';
+/** The app's own UI stack (tokens.css `--font-body`), used behind a custom face. */
+const SAUCE_UI_STACK = `"Open Sauce Two", ${SYSTEM_KO_STACK}`;
+
 export const EDITOR_FONTS: ReadonlyArray<{ id: EditorFont; label: string; hint: string; stack: string }> = [
-  { id: "sauce", label: "Open Sauce", hint: "Baalda's own, clean and friendly", stack: "var(--font-body)" },
+  // Open Sauce has no Hangul; behind it the app font supplies those glyphs.
+  { id: "sauce", label: "Open Sauce", hint: "Baalda's own, clean and friendly", stack: '"Open Sauce Two", var(--font-body)' },
   { id: "inter", label: "Inter", hint: "The most legible screen sans", stack: '"Inter", var(--font-body)' },
   { id: "literata", label: "Literata", hint: "A serif made for long reading", stack: '"Literata", Georgia, serif' },
   { id: "atkinson", label: "Atkinson Hyperlegible", hint: "Every letter unmistakable, for low vision", stack: '"Atkinson Hyperlegible", var(--font-body)' },
   { id: "plexmono", label: "IBM Plex Mono", hint: "A warm typewriter feel for drafting", stack: '"IBM Plex Mono", var(--font-mono)' },
+  { id: "pretendard", label: "Pretendard", hint: "Korean and Latin, bundled with the app", stack: `${PRETENDARD_FAMILY}, var(--font-body)` },
+  { id: "systemko", label: "System Korean", hint: "Apple SD Gothic Neo on Mac, Malgun Gothic on Windows", stack: SYSTEM_KO_STACK },
+  // The stack is built from the typed name (customFontStack); this is its fallback.
+  { id: "custom", label: "Installed font…", hint: "Type the name of a font on this computer", stack: "var(--font-body)" },
 ];
+
+/** Where a custom (installed) font name applies. */
+export type FontScope = "app" | "editor";
+const CUSTOM_FONT_KEYS: Record<FontScope, string> = {
+  app: "context.appFontCustom",
+  editor: "context.editorFontCustom",
+};
+export const CUSTOM_FONT_NAME_MAX = 64;
+/**
+ * The FontFace family an installed font is registered under (lib/installedFont.ts).
+ * macOS WKWebView only lets page CSS name fonts that ship with the OS, so a
+ * font the user installed is read from disk and registered under this alias;
+ * the typed name stays behind it for platforms that can name it directly.
+ */
+export const CUSTOM_FONT_ALIAS: Record<FontScope, string> = {
+  app: "Baalda Installed App Font",
+  editor: "Baalda Installed Note Font",
+};
+
+/**
+ * A typed font name made safe to place inside one CSS string: quotes,
+ * backslashes, control characters and CSS punctuation are dropped, so the
+ * name can never close the string or start another declaration.
+ */
+export function sanitizeFontName(raw: string): string {
+  return raw
+    .replace(/[\u0000-\u001f\u007f"'\\;:{}()<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, CUSTOM_FONT_NAME_MAX);
+}
+
+/** `"<alias>", "<name>", <fallback>`; just the fallback when nothing usable
+ *  was typed. A family the page cannot find is skipped, so the fallback shows. */
+export function customFontStack(name: string, fallback: string, scope: FontScope): string {
+  const safe = sanitizeFontName(name);
+  return safe ? `"${CUSTOM_FONT_ALIAS[scope]}", "${safe}", ${fallback}` : fallback;
+}
+
+export function readCustomFont(scope: FontScope): string {
+  try {
+    return sanitizeFontName(localStorage.getItem(CUSTOM_FONT_KEYS[scope]) ?? "");
+  } catch {
+    return "";
+  }
+}
+
+export function writeCustomFont(scope: FontScope, name: string): void {
+  try {
+    localStorage.setItem(CUSTOM_FONT_KEYS[scope], sanitizeFontName(name));
+  } catch {
+    /* localStorage unavailable — the choice stays in-memory only */
+  }
+}
 export const EDITOR_FONT_DEFAULT: EditorFont = "sauce";
 const EDITOR_FONT_KEY = "context.editorFont";
 
@@ -465,10 +541,60 @@ export function writeEditorFont(font: EditorFont): void {
 }
 
 /** Publish the font as the token the editor theme reads. */
-export function applyEditorFont(font: EditorFont): void {
+export function applyEditorFont(font: EditorFont, customName = ""): void {
   if (typeof document === "undefined") return;
-  const stack = (EDITOR_FONTS.find((f) => f.id === font) ?? EDITOR_FONTS[0]).stack;
+  const entry = EDITOR_FONTS.find((f) => f.id === font) ?? EDITOR_FONTS[0];
+  const stack = entry.id === "custom" ? customFontStack(customName, entry.stack, "editor") : entry.stack;
   document.documentElement.style.setProperty("--editor-font-family", stack);
+}
+
+/**
+ * The app font: the face of the whole UI chrome, published as
+ * `--font-body`. Device-local for the same reason as the note font (the
+ * server refuses appearance keys it does not know). "sauce" removes the
+ * override, so tokens.css's Open Sauce stack applies unchanged.
+ */
+export type AppFont = "sauce" | "pretendard" | "systemko" | "custom";
+export const APP_FONTS: ReadonlyArray<{ id: AppFont; label: string; hint: string; stack: string | null }> = [
+  { id: "sauce", label: "Open Sauce", hint: "Baalda's own (default)", stack: null },
+  { id: "pretendard", label: "Pretendard", hint: "Korean and Latin, bundled with the app", stack: `${PRETENDARD_FAMILY}, ${SYSTEM_KO_STACK}` },
+  { id: "systemko", label: "System Korean", hint: "Apple SD Gothic Neo on Mac, Malgun Gothic on Windows", stack: SYSTEM_KO_STACK },
+  { id: "custom", label: "Installed font…", hint: "Type the name of a font on this computer", stack: null },
+];
+export const APP_FONT_DEFAULT: AppFont = "sauce";
+const APP_FONT_KEY = "context.appFont";
+
+export function readAppFont(): AppFont {
+  try {
+    const raw = localStorage.getItem(APP_FONT_KEY);
+    return APP_FONTS.some((f) => f.id === raw) ? (raw as AppFont) : APP_FONT_DEFAULT;
+  } catch {
+    return APP_FONT_DEFAULT;
+  }
+}
+
+export function writeAppFont(font: AppFont): void {
+  try {
+    localStorage.setItem(APP_FONT_KEY, font);
+  } catch {
+    /* localStorage unavailable — the choice stays in-memory only */
+  }
+}
+
+/** The `--font-body` value for a choice, or null for the stylesheet default. */
+export function appFontStack(font: AppFont, customName = ""): string | null {
+  if (font === "custom") {
+    return sanitizeFontName(customName) ? customFontStack(customName, SAUCE_UI_STACK, "app") : null;
+  }
+  return (APP_FONTS.find((f) => f.id === font) ?? APP_FONTS[0]).stack;
+}
+
+export function applyAppFont(font: AppFont, customName = ""): void {
+  if (typeof document === "undefined") return;
+  const stack = appFontStack(font, customName);
+  const style = document.documentElement.style;
+  if (stack === null) style.removeProperty("--font-body");
+  else style.setProperty("--font-body", stack);
 }
 
 /**

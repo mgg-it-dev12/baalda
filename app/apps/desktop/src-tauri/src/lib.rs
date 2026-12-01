@@ -19,6 +19,7 @@ pub mod extract;
 pub mod extract_worker;
 pub mod import_export;
 pub mod index;
+mod installed_fonts;
 pub mod keychain;
 pub mod text_export;
 pub mod notefile;
@@ -324,6 +325,7 @@ pub fn run() {
             commands::content_evidence,
             commands::swap_note_ids,
             commands::read_binary_file,
+            installed_fonts::read_installed_font,
             commands::file_stat,
             commands::binary_exists,
             commands::write_binary_file,
